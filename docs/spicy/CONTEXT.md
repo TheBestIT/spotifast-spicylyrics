@@ -37,7 +37,7 @@ the same as upstream.
 - For a fork release on the same upstream version, increase only N.
 - Tags have the form `v0.16.0-spicy.1`. The tag must be equal to the
   `Cargo.toml` version. The release workflow stops when they differ.
-- The workflow `.github/workflows/upstream-watch.yml` checks upstream each day.
+- A Genesis routine of the owner checks the upstream releases each minute (not a workflow).
   It opens an issue when upstream has a newer release.
 
 ### Commit rules
@@ -108,7 +108,7 @@ The sibling folder `D:\Projects\spotifast-ios` holds the iOS client
 | `scripts/capture-readme-media.sh` | The same on Linux, with Xvfb, ImageMagick and ffmpeg (see section 7). |
 | `packaging/release-notes/v*-spicy.*.md` | The fork release notes. |
 | `packaging/flatpak/rocks.spotifast.Spotifast.metainfo.xml` | The Flatpak release list. Each fork release has an entry. |
-| `.github/workflows/` | `ci.yml` (fork CI), `release.yml` (tag to release), `packages.yml` (Linux packages), `upstream-watch.yml` (daily upstream check). |
+| `.github/workflows/` | `ci.yml` (fork CI), `release.yml` (tag to release), `packages.yml` (Linux packages). |
 
 ### Tests
 
@@ -474,7 +474,7 @@ The upstream steps for the website, Homebrew and AUR do not apply to the fork.
 
 ### Merge of a new upstream release
 
-The upstream-watch issue tells you the new tag, for example `v0.16.0`.
+The issue "Upstream release: vX.Y.Z" tells you the new tag, for example `v0.16.0`.
 
 1. Run `git fetch origin --tags`.
 2. Run `git merge --no-ff --no-commit v0.16.0`. Do not use rebase.
