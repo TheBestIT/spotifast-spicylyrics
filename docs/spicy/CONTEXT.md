@@ -423,8 +423,9 @@ TMPDIR=/work/tmp scripts/capture-readme-media.sh /work/shots
 - Xvfb draws with software OpenGL (llvmpipe). It is slow: the 330 frames
   take 17.9 s of demo time, not 11 s. The GIF has 269 frames. This is
   correct. The Windows capture is faster.
-- Result on 2026-11-17 (0.17.2-spicy.1): all 8 images and the video were
-  made. `demo.mp4` is 1440x900, 17.9 s, 496 KB. `demo.gif` is 900x563, 2.3 MB.
+- Result on 2026-11-29 (0.17.3-spicy.1): all 8 images and the video were
+  made. `demo.mp4` is 1440x900, 13.0 s, 403 KB. `demo.gif` is 900x563, 1.6 MB.
+  The time of the video depends on the speed of the computer.
 
 To capture one view by hand:
 
