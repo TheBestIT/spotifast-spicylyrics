@@ -604,7 +604,7 @@ pub fn show(
         paint(ui.painter(), laid, rect, colors, fill);
     }
     let text = laid.main_text().to_owned();
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &text));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
     response
 }
 

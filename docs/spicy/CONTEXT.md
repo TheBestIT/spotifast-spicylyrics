@@ -3,7 +3,7 @@
 Read this file first. It tells you how to work on this fork. Update it at the
 end of each task (see "How to update this file").
 
-Last update: 2026-11-29. Version in `Cargo.toml`: `0.17.3-spicy.1`.
+Last update: 2026-12-07. Version in `Cargo.toml`: `0.18.0-spicy.1`.
 
 ## 1. Purpose and fork rules
 
@@ -238,9 +238,9 @@ cd /d/Projects/spotifast-spicylyrics/spotifast-src
 cargo test --no-default-features --features demo --lib
 ```
 
-Result on 2026-11-29 after the merge of v0.17.3 (Linux, native target,
+Result on 2026-12-07 after the merge of v0.18.0 (Linux, native target,
 command `cargo test --locked --all-targets --features demo`): all passed.
-The lib had 2024 passed and 16 ignored. The `spotifast` program had 17
+The lib had 2071 passed and 16 ignored. The `spotifast` program had 17
 passed.
 The ignored tests are upstream tests that need a system credential store,
 a Soloist archive or a Soloist key. Do not run them for lyrics work.
@@ -276,7 +276,7 @@ cargo fmt --all --check
 cargo clippy --no-default-features --features demo --all-targets -- -D warnings
 ```
 
-Result on 2026-11-29 after the merge of v0.17.3 (Linux, with
+Result on 2026-12-07 after the merge of v0.18.0 (Linux, with
 `cargo clippy --locked --all-targets --features demo -- -D warnings`):
 `cargo fmt --all --check` passed. Clippy passed with no warnings.
 
@@ -507,17 +507,25 @@ The issue "Upstream release: vX.Y.Z" tells you the new tag, for example `v0.16.0
 
 ## 10. Open work and current state
 
-State on 2026-11-29: the fork is on upstream v0.17.3. The merge commit
-"Merge upstream v0.17.3" sets the version to `0.17.3-spicy.1` and closes the
-upstream-watch issue #8. The commits are local. The push and the tag
-`v0.17.3-spicy.1` are the next steps, with the user's approval.
+State on 2026-12-07: the fork is on upstream v0.18.0. The merge commit
+"Merge upstream v0.18.0" sets the version to `0.18.0-spicy.1` and closes the
+upstream-watch issue #12. The commits are local. The push and the tag
+`v0.18.0-spicy.1` are the next steps, with the user's approval.
 
-Upstream 0.17.3 changed the full screen line code in `src/ui/lyrics.rs`
-(`drawn_from` and `scaled`, a memory fix for the grown sung line). The fork
-has no grown line, so the merge kept the fork renderer and removed the two
-tests of those functions. Upstream 0.17.3 also added `Dockerfile`, `takt.toml`
-and `.dockerignore`. The fork keeps them as they are. The fork `release.yml`
-does not have the upstream `docs` job.
+Upstream 0.18.0 moved the interface to fastframe-ui. The merge made four
+changes in fork code: the Romaji header menu uses `fastframe_ui::Menu` and
+`MenuUi`; `egui::WidgetType` is now `egui::Role`; the key field uses
+`egui::Id::unique`; and `bidi::has_rtl` is back in `src/bidi.rs`, because
+upstream removed it and the line renderer needs it. The merge removed the
+upstream tests of `drawn_from` and `scaled` again, and the constant
+`SUNG_LINE_GROWTH`, since the fork has no grown line. It kept the upstream
+helpers for the room after the sung line. The screenshot loop in
+`src/entrypoint.rs` uses `ctx.request_screenshot` with the fork multi-frame
+logic. `native-packages.yaml` keeps the fork maintainer and keeps the Windows
+signing block removed. The fork keeps `docs.yml` and `packaging.yml` deleted.
+Upstream 0.18.0 added the home page files in `docs/`, `src/look.rs`,
+`src/ui/line.rs`, `src/soloist/quality.rs` and `takt.yml`. The fork keeps
+them as they are.
 
 Upstream 0.17.2 and later have a self-update feature. `src/updates.rs` keeps the fork
 repository and the fork key. The `DOWNLOADS` constant and the package manager
