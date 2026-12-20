@@ -3,7 +3,7 @@
 Read this file first. It tells you how to work on this fork. Update it at the
 end of each task (see "How to update this file").
 
-Last update: 2026-12-20. Version in `Cargo.toml`: `0.18.0-spicy.1`.
+Last update: 2026-12-20. Version in `Cargo.toml`: `0.18.0-spicy.2`.
 
 ## 1. Purpose and fork rules
 
@@ -523,12 +523,12 @@ The issue "Upstream release: vX.Y.Z" tells you the new tag, for example `v0.16.0
 
 ## 10. Open work and current state
 
-State on 2026-12-20: the release `v0.18.0-spicy.1` is public. After it, `main`
-has fixes for the setup dialog width and for the lyrics sync after a seek or
-a script mode change.
+State on 2026-12-20: the version is `0.18.0-spicy.2`. It has fixes for the
+setup dialog width and for the lyrics sync after a seek or a script mode
+change. The tag `v0.18.0-spicy.2` starts the release after CI passes.
 
 The fork is on upstream v0.18.0. The merge commit
-"Merge upstream v0.18.0" sets the version to `0.18.0-spicy.1` and closes the
+"Merge upstream v0.18.0" set the version to `0.18.0-spicy.1` and closes the
 upstream-watch issue #12.
 
 Upstream 0.18.0 moved the interface to fastframe-ui. The merge made four
