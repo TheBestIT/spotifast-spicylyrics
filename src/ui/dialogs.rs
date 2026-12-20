@@ -21,8 +21,13 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     // click-outside closing, and focus kept inside.
     let mut open = true;
     let done = std::cell::Cell::new(false);
+    // The surface has a fixed width, thus the content must use the same one.
+    let width = match dialog {
+        Dialog::SpicyLyrics { .. } => 480.0,
+        _ => 420.0,
+    };
     let mut builder = fastframe_ui::Dialog::new("dialog")
-        .width(420.0 + 48.0)
+        .width(width + 48.0)
         .padding(24.0)
         .close_button(false)
         .centered()
@@ -39,8 +44,19 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             });
         });
     }
+    // The setup is also longer than a short window is tall, thus its buttons
+    // are in the footer.
+    let save = std::cell::Cell::new(false);
+    let remove = std::cell::Cell::new(false);
+    if matches!(dialog, Dialog::SpicyLyrics { .. }) {
+        let status = app.spicy_key_status.clone();
+        let (save, remove, done) = (&save, &remove, &done);
+        builder = builder.footer(move |ui| {
+            spicy_buttons(ui, &palette, locale, &status, save, remove, done);
+        });
+    }
     let response = builder.show(ctx, &mut open, |ui| {
-            ui.set_width(420.0);
+            ui.set_width(width);
             match dialog {
                 // Drawn by cover_art above.
                 Dialog::CoverArt { .. } => {}
@@ -228,6 +244,16 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         });
     if let Some(surface) = &response.response {
         app.dialog_rect = Some(surface.rect);
+    }
+    if save.get()
+        && let Some(Dialog::SpicyLyrics { key, .. }) = &app.dialog
+        && !key.trim().is_empty()
+    {
+        let key = key.trim().to_owned();
+        app.actions.push(Action::SaveSpicyKey(key));
+    }
+    if remove.get() {
+        app.actions.push(Action::RemoveSpicyKey);
     }
     if response.closed || !open || done.get() {
         app.actions.push(Action::CloseDialog);
@@ -420,6 +446,39 @@ pub fn spicy_status(
     });
 }
 
+/// The buttons of the Spicy Lyrics setup, for the footer of the dialog.
+fn spicy_buttons(
+    ui: &mut egui::Ui,
+    palette: &theme::Palette,
+    locale: Locale,
+    status: &crate::model::SpicyKeyStatus,
+    save: &std::cell::Cell<bool>,
+    remove: &std::cell::Cell<bool>,
+    close: &std::cell::Cell<bool>,
+) {
+    use crate::model::SpicyKeyStatus;
+    let checking = *status == SpicyKeyStatus::Checking;
+    let stored = matches!(
+        status,
+        SpicyKeyStatus::Working | SpicyKeyStatus::Rejected | SpicyKeyStatus::Unchecked(_)
+    );
+    buttons(ui, |ui| {
+        if checking {
+            theme::spinner(ui, 18.0, palette.accent);
+        } else if theme::pill_button(ui, palette, &gettext(locale, "Save"), true).clicked() {
+            save.set(true);
+        }
+        if theme::pill_button(ui, palette, &gettext(locale, "Close"), false).clicked() {
+            close.set(true);
+        }
+        if stored
+            && theme::pill_button(ui, palette, &gettext(locale, "Remove key"), false).clicked()
+        {
+            remove.set(true);
+        }
+    });
+}
+
 /// Setup for the Spicy Lyrics key: what it is for, how to get one, the field
 /// to paste it in, and where it goes.
 fn spicy_lyrics(app: &mut App, ui: &mut egui::Ui) {
@@ -430,7 +489,6 @@ fn spicy_lyrics(app: &mut App, ui: &mut egui::Ui) {
     let Some(Dialog::SpicyLyrics { key, reveal }) = &mut app.dialog else {
         return;
     };
-    ui.set_width(480.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
         theme::icon(ui, theme::Icon::Sparkles, 22.0, palette.accent);
@@ -596,34 +654,13 @@ fn spicy_lyrics(app: &mut App, ui: &mut egui::Ui) {
         app.actions
             .push(Action::OpenUrl(SPICY_TERMS_URL.to_owned()));
     }
-    ui.add_space(18.0);
 
+    // Enter in the field saves, as the Save button in the footer does.
     let typed = key.trim().to_string();
     let submit = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-    let checking = status == SpicyKeyStatus::Checking;
-    let stored = matches!(
-        status,
-        SpicyKeyStatus::Working | SpicyKeyStatus::Rejected | SpicyKeyStatus::Unchecked(_)
-    );
-    buttons(ui, |ui| {
-        if checking {
-            theme::spinner(ui, 18.0, palette.accent);
-        } else if (theme::pill_button(ui, &palette, &gettext(locale, "Save"), true).clicked()
-            || submit)
-            && !typed.is_empty()
-        {
-            app.actions.push(Action::SaveSpicyKey(typed.clone()));
-        }
-        if theme::pill_button(ui, &palette, &gettext(locale, "Close"), false).clicked() {
-            app.actions.push(Action::CloseDialog);
-        }
-        if stored
-            && !checking
-            && theme::pill_button(ui, &palette, &gettext(locale, "Remove key"), false).clicked()
-        {
-            app.actions.push(Action::RemoveSpicyKey);
-        }
-    });
+    if submit && status != SpicyKeyStatus::Checking && !typed.is_empty() {
+        app.actions.push(Action::SaveSpicyKey(typed));
+    }
 }
 
 fn create_playlist(app: &mut App, ui: &mut egui::Ui) {

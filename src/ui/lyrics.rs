@@ -88,6 +88,27 @@ pub(super) fn blend(from: egui::Color32, to: egui::Color32, t: f32) -> egui::Col
     egui::Color32::from(egui::Rgba::from(from) * (1.0 - t) + egui::Rgba::from(to) * t)
 }
 
+/// Asks for the next frame that the fill needs while the song plays: at once
+/// while a syllable fills, else when the next syllable or line starts.
+fn keep_filling(
+    ctx: &egui::Context,
+    lyrics: &crate::lyrics::Lyrics,
+    active: Option<usize>,
+    script: LyricsScript,
+    position_ms: u32,
+) {
+    if !lyrics.synced {
+        return;
+    }
+    if active.is_some_and(|index| lyric_line::is_filling(lyrics, index, script, position_ms)) {
+        ctx.request_repaint();
+    } else if let Some(next) = lyric_line::next_start(lyrics, active, script, position_ms) {
+        ctx.request_repaint_after(std::time::Duration::from_millis(u64::from(
+            next - position_ms,
+        )));
+    }
+}
+
 /// Opens the Spicy Lyrics key setup. Accented while no key works yet, as a
 /// quiet invitation.
 fn spicy_button(app: &mut App, ui: &mut egui::Ui, palette: &theme::Palette, idle: Color32) {
@@ -447,13 +468,8 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
         },
     );
     crate::autoscroll::lyrics(ui, scroll.id);
-    // The word-by-word fill moves between frames, so keep painting while a
-    // word is in progress.
-    if now.playing
-        && active
-            .is_some_and(|index| lyric_line::is_filling(&lyrics, index, script, now.position_ms))
-    {
-        ui.ctx().request_repaint();
+    if now.playing {
+        keep_filling(ui.ctx(), &lyrics, active, script, now.position_ms);
     }
     // Scrolling by hand means the reader wants to look elsewhere; the
     // Follow button in the header picks the song back up.
@@ -1208,25 +1224,8 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
     if manual_scroll && app.lyrics_following {
         app.actions.push(Action::PauseLyricsFollow);
     }
-    // The active line fills continuously, so repaint every frame while a word
-    // is in progress; otherwise wake just in time for the next line.
-    if now.playing
-        && active
-            .is_some_and(|index| lyric_line::is_filling(&lyrics, index, script, now.position_ms))
-    {
-        ui.ctx().request_repaint();
-    } else if now.playing
-        && lyrics.synced
-        && let Some(next) = lyrics
-            .lines
-            .iter()
-            .filter_map(|line| line.at_ms)
-            .find(|at| *at > now.position_ms)
-    {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(u64::from(
-                next - now.position_ms,
-            )));
+    if now.playing {
+        keep_filling(ui.ctx(), &lyrics, active, script, now.position_ms);
     }
 }
 

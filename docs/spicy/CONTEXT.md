@@ -3,7 +3,7 @@
 Read this file first. It tells you how to work on this fork. Update it at the
 end of each task (see "How to update this file").
 
-Last update: 2026-12-07. Version in `Cargo.toml`: `0.18.0-spicy.1`.
+Last update: 2026-12-20. Version in `Cargo.toml`: `0.18.0-spicy.1`.
 
 ## 1. Purpose and fork rules
 
@@ -115,7 +115,7 @@ The sibling folder `D:\Projects\spotifast-ios` holds the iOS client
 - `tests/*.rs`: integration tests from upstream (branding, localization,
   packaging, tray, start-up). The fork adds no file here.
 - Inline `#[cfg(test)]` modules: the fork tests are in `src/lyrics.rs` (12),
-  `src/romaji.rs` (7), `src/ui/lyric_line.rs` (11), `src/ui/lyrics.rs` (2)
+  `src/romaji.rs` (7), `src/ui/lyric_line.rs` (13), `src/ui/lyrics.rs` (2)
   and `src/settings.rs`
   (`the_old_romaji_switch_loads_as_a_lyrics_script`). `src/demo.rs` and
   `src/app.rs` have UI tests that use the `demo` feature.
@@ -137,6 +137,13 @@ The sibling folder `D:\Projects\spotifast-ios` holds the iOS client
   finds each syllable in it in order. If it fails, `joined` builds the text
   from the syllables (no space between two CJK characters). A line without
   syllables splits its time by word length (`split_line_time`).
+- A line without an end time fills at 90 ms for each letter.
+  `sung_letters` counts the longer of the original text and the romaji.
+  Thus all scripts fill for the same time, and a mode change does not move
+  the fill.
+- `keep_filling` in `src/ui/lyrics.rs` asks for the next frame in both
+  views: at once while a syllable fills, else at `next_start` (the next
+  syllable or the next line).
 - `layout` measures the block (one galley for each sub-line, in
   `layout_part`). `paint` draws it. `show` allocates the full width and
   paints. Each galley fills from its own pieces (`paint_fill`).
@@ -246,6 +253,9 @@ The ignored tests are upstream tests that need a system credential store,
 a Soloist archive or a Soloist key. Do not run them for lyrics work.
 No test failed or was flaky in this run.
 
+Result on 2026-12-20 with the command above (Windows, GNU target): the lib
+had 1963 passed, 0 failed and 4 ignored. The tests took 10 s.
+
 No flaky test is known at this time.
 
 To run only the lyrics, line renderer and romaji tests (about 1 s after a
@@ -279,6 +289,12 @@ cargo clippy --no-default-features --features demo --all-targets -- -D warnings
 Result on 2026-12-07 after the merge of v0.18.0 (Linux, with
 `cargo clippy --locked --all-targets --features demo -- -D warnings`):
 `cargo fmt --all --check` passed. Clippy passed with no warnings.
+
+On Windows with the GNU target, clippy stops on
+`clippy::missing_const_for_thread_local` in `src/skin/script/stack.rs` and
+`src/ui/widgets.rs` (2026-12-20). This is upstream code that already uses
+`const`. To check all other rules there, add
+`-A clippy::missing_const_for_thread_local` after `-D warnings`.
 
 Upstream builds with MilkDrop. Thus upstream code can have items that only
 MilkDrop code uses. Without MilkDrop, clippy then stops with "never used".
@@ -507,10 +523,13 @@ The issue "Upstream release: vX.Y.Z" tells you the new tag, for example `v0.16.0
 
 ## 10. Open work and current state
 
-State on 2026-12-07: the fork is on upstream v0.18.0. The merge commit
+State on 2026-12-20: the release `v0.18.0-spicy.1` is public. After it, `main`
+has fixes for the setup dialog width and for the lyrics sync after a seek or
+a script mode change.
+
+The fork is on upstream v0.18.0. The merge commit
 "Merge upstream v0.18.0" sets the version to `0.18.0-spicy.1` and closes the
-upstream-watch issue #12. The commits are local. The push and the tag
-`v0.18.0-spicy.1` are the next steps, with the user's approval.
+upstream-watch issue #12.
 
 Upstream 0.18.0 moved the interface to fastframe-ui. The merge made four
 changes in fork code: the Romaji header menu uses `fastframe_ui::Menu` and
@@ -572,6 +591,16 @@ Known facts:
   sub-line) in both views. See "The line renderer" in section 3.
 - Sizes. Panel: background 14 semibold italic, 4 + 1.5 points above it.
   Full screen: background `size * 20 / 28`, `size * (6 + 2) / 28` above it.
+- Seek and sync (`src/app.rs`): `pending_remote_position` continues with the
+  clock while the other device answers. The local engine starts at the audio
+  packet before the seek position. `hold_seek_target` shows the asked
+  position while the report is 250 ms early or less. Thus a click does not
+  light the line before it.
+- The `fastframe_ui::Dialog` surface has a fixed width. `show` in
+  `src/ui/dialogs.rs` gives the surface and the content the same width (480
+  for Spicy Lyrics, else 420). Do not call `set_width` again in a dialog.
+  The content then goes out of the frame. The buttons of the setup dialog
+  are in the dialog footer, thus they stay in view in a short window.
 - A click anywhere on the full width of a line seeks to the line. Before
   T3, only a click on the text did this.
 - A new field in `Settings` fails the upstream "new settings" check. The fork

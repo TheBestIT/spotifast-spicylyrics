@@ -99,6 +99,11 @@ struct AccentFailure {
     failures: u32,
     retry_at: Instant,
 }
+/// How much earlier than a seek the reported position can be and still count
+/// as that seek. An audio packet is shorter than 50 ms.
+const SEEK_SLACK_MS: u32 = 250;
+/// How far past a seek the song is when the seek is complete.
+const SEEK_SETTLED_MS: u32 = 5_000;
 /// The banner suggesting a personal app appears at most this often.
 const SLOW_BANNER_INTERVAL: jiff::SignedDuration = jiff::SignedDuration::from_hours(24);
 /// A "too many requests" answer older than this no longer brings up the
@@ -870,6 +875,10 @@ pub struct App {
     pending_local_volume: Option<(u16, Instant)>,
     /// A local seek position set here that the engine has not confirmed yet.
     pending_local_position: Option<(u32, Instant)>,
+    /// Where the last seek went. The engine starts at the audio packet that
+    /// holds this position, thus it reports a position that is a little
+    /// earlier. See `hold_seek_target`.
+    seek_target: Option<u32>,
     optimistic_playing: Option<(bool, Instant)>,
     /// Track shown immediately after a play or skip, until playback reports.
     intent_track: Option<TrackIntent>,
@@ -1582,6 +1591,7 @@ impl App {
             pushed_remote_volume: None,
             pending_local_volume: None,
             pending_local_position: None,
+            seek_target: None,
             optimistic_playing: None,
             intent_track: None,
             played_row: None,
@@ -2497,6 +2507,22 @@ impl App {
             .requested_track_preview()
             .or_else(|| self.now_playing_live())
             .or_else(|| self.resume_preview());
+        self.hold_seek_target();
+    }
+
+    /// Shows the position that the user asked for, while playback reports one
+    /// that is a little earlier. Without this, a click on a lyrics line first
+    /// lights the line before it.
+    fn hold_seek_target(&mut self) {
+        let (Some(target), Some(now)) = (self.seek_target, &mut self.frame_now) else {
+            return;
+        };
+        let position = now.position_ms;
+        if position < target && target - position <= SEEK_SLACK_MS {
+            now.position_ms = target;
+        } else if position < target || position - target > SEEK_SETTLED_MS {
+            self.seek_target = None;
+        }
     }
 
     /// Keep the player bar on the same requested song as the playlist marker
@@ -2616,7 +2642,17 @@ impl App {
             _ => remote.state.is_playing,
         };
         let position = match self.pending_remote_position {
-            Some((position, at)) if at.elapsed() < OPTIMISTIC_HOLD => position,
+            // The song continues from the new position while the device
+            // answers, thus the progress bar and the lyrics also continue.
+            Some((position, at)) if at.elapsed() < OPTIMISTIC_HOLD => {
+                if playing {
+                    let elapsed = at.elapsed().as_millis() as u32;
+                    let limit = item.duration_ms().max(position);
+                    position.saturating_add(elapsed).min(limit)
+                } else {
+                    position
+                }
+            }
             _ => {
                 let base = remote.state.progress_ms.unwrap_or(0);
                 if remote.state.is_playing {
@@ -11871,6 +11907,7 @@ impl App {
             self.session_dirty = true;
             return;
         }
+        self.seek_target = Some(position_ms);
         match self.target() {
             Target::Local => {
                 self.pending_local_position = Some((position_ms, Instant::now()));
@@ -30186,6 +30223,57 @@ mod tests {
         app.handle_local(confirmed_state);
         assert_eq!(app.pending_local_position, None);
         assert_eq!(app.now_playing().map(|n| n.position_ms), Some(95_200));
+    }
+
+    #[test]
+    fn a_remote_seek_continues_while_the_device_answers() {
+        let mut app = headless_app();
+        app.local_ready = false;
+        app.remote = Some(RemoteSnapshot {
+            state: PlaybackState {
+                is_playing: true,
+                progress_ms: Some(10_000),
+                item: Some(PlayableItem::Track(Track {
+                    uri: "spotify:track:test1234".into(),
+                    duration_ms: 180_000,
+                    ..Default::default()
+                })),
+                ..Default::default()
+            },
+            received_at: Instant::now(),
+        });
+        app.seek(95_000);
+        let second_ago = Instant::now().checked_sub(Duration::from_secs(1)).unwrap();
+        app.pending_remote_position = Some((95_000, second_ago));
+        let position = app.now_playing().unwrap().position_ms;
+        assert!((96_000..97_000).contains(&position), "{position}");
+        // A paused song stays at the new position.
+        app.remote.as_mut().unwrap().state.is_playing = false;
+        assert_eq!(app.now_playing().unwrap().position_ms, 95_000);
+    }
+
+    #[test]
+    fn a_seek_that_lands_a_little_early_shows_the_asked_position() {
+        let mut app = headless_app();
+        app.local.track = Some(crate::player::LocalTrack {
+            uri: "spotify:track:test1234".into(),
+            duration_ms: 180_000,
+            ..Default::default()
+        });
+        app.local.playback = Playback::Paused;
+        app.seek(95_000);
+        app.pending_local_position = None;
+        let mut shown = |position_ms| {
+            app.local.position_ms = position_ms;
+            app.refresh_frame_now();
+            app.frame_now.as_ref().unwrap().position_ms
+        };
+        // The engine starts at the packet that holds 95 s.
+        assert_eq!(shown(94_970), 95_000);
+        assert_eq!(shown(95_400), 95_400);
+        // A different position is not this seek, and it ends the hold.
+        assert_eq!(shown(60_000), 60_000);
+        assert_eq!(shown(94_970), 94_970);
     }
 
     fn seed_playlist(app: &mut App, id: &str) {

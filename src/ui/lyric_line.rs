@@ -253,6 +253,29 @@ pub fn is_filling(lyrics: &Lyrics, index: usize, mode: LyricsScript, position_ms
     })
 }
 
+/// When the next syllable of line `index` or the next line starts, after
+/// `position_ms`. The view must paint again at that time.
+pub fn next_start(
+    lyrics: &Lyrics,
+    index: Option<usize>,
+    mode: LyricsScript,
+    position_ms: u32,
+) -> Option<u32> {
+    let syllable = index
+        .and_then(|index| Some((index, lyrics.lines.get(index)?)))
+        .into_iter()
+        .flat_map(|(index, line)| {
+            parts(line, mode)
+                .into_iter()
+                .flat_map(move |part| part_flow(lyrics, index, part).pieces)
+        })
+        .map(|piece| piece.at_ms);
+    syllable
+        .chain(lyrics.lines.iter().filter_map(|line| line.at_ms))
+        .filter(|at| *at > position_ms)
+        .min()
+}
+
 /// Finds each word in `text`, in order, and gives its character range.
 /// `None` when a word is not in the text after the word before it.
 fn locate<'a>(text: &str, words: impl Iterator<Item = (&'a str, u32, u32)>) -> Option<Vec<Piece>> {
@@ -331,6 +354,14 @@ fn is_cjk(character: char) -> bool {
     )
 }
 
+/// The number of letters that gives the singing time of `line`. All scripts
+/// use the same number, thus they fill at the same time. Romaji has more
+/// letters than kanji and is nearer to the sound, thus the longer text wins.
+fn sung_letters(line: &Line) -> u32 {
+    let letters = |text: &str| text.chars().filter(|c| !c.is_whitespace()).count() as u32;
+    letters(&line.text).max(line.romanized.as_deref().map_or(0, letters))
+}
+
 /// The words of `text` with a share of the time of line `index`, for a line
 /// without syllables. `None` for lyrics without timing.
 fn split_line_time<'a>(
@@ -347,7 +378,6 @@ fn split_line_time<'a>(
     if words.is_empty() {
         return None;
     }
-    let chars: u32 = words.iter().map(|word| word.chars().count() as u32).sum();
     let end = match line.end_ms {
         Some(end) => end,
         // Without an end, the start of the next line can come after a long
@@ -358,7 +388,7 @@ fn split_line_time<'a>(
                 .get(index + 1)
                 .and_then(|next| next.at_ms)
                 .unwrap_or(u32::MAX);
-            next.min(start.saturating_add((chars * 90).max(1_200)))
+            next.min(start.saturating_add((sung_letters(line) * 90).max(1_200)))
         }
     };
     if end <= start {
@@ -676,7 +706,9 @@ fn paint_fill(
 
 #[cfg(test)]
 mod tests {
-    use super::{Part, Role, Script, Style, aligns_right, flow, layout, part_flow, parts};
+    use super::{
+        Part, Role, Script, Style, aligns_right, flow, layout, next_start, part_flow, parts,
+    };
     use crate::lyrics::{Line, Lyrics, Syllable};
     use crate::settings::LyricsScript;
 
@@ -840,6 +872,37 @@ mod tests {
         };
         assert!(flow(&plain, 0, Script::Original).pieces.is_empty());
         assert_eq!(flow(&plain, 0, Script::Original).text, lyrics.lines[0].text);
+    }
+
+    /// A change of the script mode must not move the fill in time.
+    #[test]
+    fn a_line_without_an_end_fills_for_the_same_time_in_each_script() {
+        let lyrics = Lyrics {
+            lines: vec![Line {
+                at_ms: Some(10_000),
+                text: "無敵の人".into(),
+                romanized: Some("muteki no hito nan da yo".into()),
+                ..Default::default()
+            }],
+            synced: true,
+            ..Default::default()
+        };
+        let end = |script| flow(&lyrics, 0, script).pieces.last().unwrap().end_ms;
+        assert_eq!(end(Script::Original), end(Script::Romaji));
+        // 19 letters at 90 ms each.
+        assert_eq!(end(Script::Original), 11_710);
+    }
+
+    #[test]
+    fn the_next_start_is_the_next_syllable_or_the_next_line() {
+        let mut lyrics = japanese();
+        // A gap between the first and the second syllable.
+        lyrics.lines[0].syllables[1].at_ms = 1_400;
+        let next = |index, at| next_start(&lyrics, index, LyricsScript::KanjiOnTop, at);
+        assert_eq!(next(Some(0), 1_100), Some(1_400));
+        assert_eq!(next(Some(0), 3_500), Some(4_000));
+        assert_eq!(next(None, 0), Some(4_000));
+        assert_eq!(next(Some(1), 9_000), None);
     }
 
     #[test]

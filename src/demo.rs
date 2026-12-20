@@ -9837,6 +9837,91 @@ mod tests {
         }
     }
 
+    /// The Spicy Lyrics dialog keeps its text and its buttons in its frame.
+    #[test]
+    fn the_spicy_lyrics_dialog_holds_its_content() {
+        for (surface, height) in [
+            ("spicy-lyrics", 800.0),
+            ("spicy-lyrics-working", 800.0),
+            ("spicy-lyrics-working", 560.0),
+        ] {
+            let (ctx, mut app) = accessible_app(&format!("{surface}-{height}"));
+            app.dialog = Some(Dialog::SpicyLyrics {
+                key: String::new(),
+                reveal: false,
+            });
+            app.spicy_key_status = if surface == "spicy-lyrics" {
+                crate::model::SpicyKeyStatus::Missing
+            } else {
+                crate::model::SpicyKeyStatus::Working
+            };
+            let overlay = app.palette.overlay;
+            let mut shapes = Vec::new();
+            // The clock goes on, thus the dialog completes its fade.
+            for second in 0..3 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        time: Some(f64::from(second)),
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1280.0, height),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| app.frame_ui(ui),
+                );
+                output.textures_delta.clear();
+                shapes = output.shapes;
+            }
+            fn walk(
+                shape: &egui::Shape,
+                rects: &mut Vec<(egui::Rect, egui::Color32)>,
+                texts: &mut Vec<(String, egui::Rect)>,
+            ) {
+                match shape {
+                    egui::Shape::Vec(shapes) => {
+                        shapes.iter().for_each(|shape| walk(shape, rects, texts));
+                    }
+                    egui::Shape::Rect(rect) => rects.push((rect.rect, rect.fill)),
+                    egui::Shape::Text(text) => texts.push((
+                        text.galley.job.text.clone(),
+                        text.galley.rect.translate(text.pos.to_vec2()),
+                    )),
+                    _ => {}
+                }
+            }
+            let (mut rects, mut texts) = (Vec::new(), Vec::new());
+            for shape in &shapes {
+                walk(&shape.shape, &mut rects, &mut texts);
+            }
+            let frame = rects
+                .iter()
+                .filter(|(rect, fill)| *fill == overlay && rect.height() > 400.0)
+                .map(|(rect, _)| *rect)
+                .next_back()
+                .expect("the dialog frame is drawn");
+            // The dialog is the last layer: its texts come after its title.
+            let title = texts
+                .iter()
+                .rposition(|(text, _)| text == "Spicy Lyrics")
+                .expect("the title is drawn");
+            let inside = frame.shrink(20.0);
+            assert!(texts.len() > title + 10);
+            assert!(texts[title..].iter().any(|(text, _)| text == "Save"));
+            for (text, rect) in &texts[title..] {
+                // A short window scrolls the steps, but not the buttons.
+                if height < 800.0 && !["Save", "Close", "Remove key"].contains(&text.as_str()) {
+                    continue;
+                }
+                assert!(
+                    inside.contains_rect(*rect),
+                    "{surface}: {text:?} at {rect:?} is out of {inside:?}"
+                );
+            }
+            app.backend.shutdown();
+        }
+    }
+
     /// Full screen puts the cover and the lyrics side by side as one centred
     /// group, and a song without words gets its cover alone in the middle.
     #[cfg(feature = "demo")]
