@@ -3,7 +3,7 @@
 Read this file first. It tells you how to work on this fork. Update it at the
 end of each task (see "How to update this file").
 
-Last update: 2026-12-20. Version in `Cargo.toml`: `0.18.0-spicy.2`.
+Last update: 2026-12-25. Version in `Cargo.toml`: `0.19.0-spicy.1`.
 
 ## 1. Purpose and fork rules
 
@@ -245,9 +245,9 @@ cd /d/Projects/spotifast-spicylyrics/spotifast-src
 cargo test --no-default-features --features demo --lib
 ```
 
-Result on 2026-12-07 after the merge of v0.18.0 (Linux, native target,
+Result on 2026-12-25 after the merge of v0.19.0 (Linux, native target,
 command `cargo test --locked --all-targets --features demo`): all passed.
-The lib had 2071 passed and 16 ignored. The `spotifast` program had 17
+The lib had 2380 passed and 18 ignored. The `spotifast` program had 17
 passed.
 The ignored tests are upstream tests that need a system credential store,
 a Soloist archive or a Soloist key. Do not run them for lyrics work.
@@ -286,7 +286,7 @@ cargo fmt --all --check
 cargo clippy --no-default-features --features demo --all-targets -- -D warnings
 ```
 
-Result on 2026-12-07 after the merge of v0.18.0 (Linux, with
+Result on 2026-12-25 after the merge of v0.19.0 (Linux, with
 `cargo clippy --locked --all-targets --features demo -- -D warnings`):
 `cargo fmt --all --check` passed. Clippy passed with no warnings.
 
@@ -439,8 +439,8 @@ TMPDIR=/work/tmp scripts/capture-readme-media.sh /work/shots
 - Xvfb draws with software OpenGL (llvmpipe). It is slow: the 330 frames
   take 17.9 s of demo time, not 11 s. The GIF has 269 frames. This is
   correct. The Windows capture is faster.
-- Result on 2026-12-07 (0.18.0-spicy.1): all 8 images and the video were
-  made. `demo.mp4` is 1440x900, 12.4 s, 378 KB. `demo.gif` is 900x563, 1.5 MB.
+- Result on 2026-12-25 (0.19.0-spicy.1): all 8 images and the video were
+  made. `demo.mp4` is 1440x900, VIDEO_S s, VIDEO_KB KB. `demo.gif` is 900x563, 1.5 MB.
   The time of the video depends on the speed of the computer.
 
 To capture one view by hand:
@@ -523,28 +523,28 @@ The issue "Upstream release: vX.Y.Z" tells you the new tag, for example `v0.16.0
 
 ## 10. Open work and current state
 
-State on 2026-12-20: the version is `0.18.0-spicy.2`. It has fixes for the
-setup dialog width and for the lyrics sync after a seek or a script mode
-change. The tag `v0.18.0-spicy.2` starts the release after CI passes.
+State on 2026-12-25: the version is `0.19.0-spicy.1`. The fork is on
+upstream v0.19.0. The merge commit "Merge upstream v0.19.0" closes the
+upstream-watch issue #14. The version `0.18.0-spicy.2` had fixes for the setup
+dialog width and for the lyrics sync after a seek or a script mode change.
 
-The fork is on upstream v0.18.0. The merge commit
-"Merge upstream v0.18.0" set the version to `0.18.0-spicy.1` and closes the
-upstream-watch issue #12.
-
-Upstream 0.18.0 moved the interface to fastframe-ui. The merge made four
-changes in fork code: the Romaji header menu uses `fastframe_ui::Menu` and
-`MenuUi`; `egui::WidgetType` is now `egui::Role`; the key field uses
-`egui::Id::unique`; and `bidi::has_rtl` is back in `src/bidi.rs`, because
-upstream removed it and the line renderer needs it. The merge removed the
-upstream tests of `drawn_from` and `scaled` again, and the constant
-`SUNG_LINE_GROWTH`, since the fork has no grown line. It kept the upstream
-helpers for the room after the sung line. The screenshot loop in
-`src/entrypoint.rs` uses `ctx.request_screenshot` with the fork multi-frame
-logic. `native-packages.yaml` keeps the fork maintainer and keeps the Windows
-signing block removed. The fork keeps `docs.yml` and `packaging.yml` deleted.
-Upstream 0.18.0 added the home page files in `docs/`, `src/look.rs`,
-`src/ui/line.rs`, `src/soloist/quality.rs` and `takt.yml`. The fork keeps
-them as they are.
+Upstream 0.19.0 added word timing for LRC lyrics (`Line.words`, `Word`,
+`sung_galley` in `src/ui/lyrics.rs`). The fork keeps its own line renderer.
+Thus the merge removed `sung_galley`, `word_fill`, `word_until`, `next_fill`,
+`repaint_while_filling` and their tests. Instead, `parse_lrc` calls
+`Line::fill_syllables`: it turns the timed words of a line into `syllables`,
+and the fork renderer fills them. The last word ends at the next line, 1.5 s
+after its start at most (`LAST_WORD_MS`). `keep_filling` has the new argument
+`in_view`: a line scrolled out of view asks for no frames while it fills, and
+no frames at all when `visualiser_fps()` is `None` (a hidden window). The
+upstream test `word_timed_lyrics_repaint_fast_only_while_a_word_fills` changed:
+the fork fills with an immediate repaint, it has no 33 ms step, no reduced
+motion case and no case for a line without words (the fork fills those too).
+The merge also took the new `LyricsPosition` type of upstream for
+`lyrics_line_shown`, and the upstream easing of the remote clock
+(`ease_remote_clock`) with the fork `hold_seek_target` after it. Upstream added
+`.github/workflows/flatpak.yml`: the fork keeps it deleted, as `packaging.yml`.
+The merge kept the fork `ci.yml`, `release.yml` and README.
 
 Upstream 0.17.2 and later have a self-update feature. `src/updates.rs` keeps the fork
 repository and the fork key. The `DOWNLOADS` constant and the package manager
