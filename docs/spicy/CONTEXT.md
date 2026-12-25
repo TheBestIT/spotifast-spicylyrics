@@ -440,7 +440,7 @@ TMPDIR=/work/tmp scripts/capture-readme-media.sh /work/shots
   take 17.9 s of demo time, not 11 s. The GIF has 269 frames. This is
   correct. The Windows capture is faster.
 - Result on 2026-12-25 (0.19.0-spicy.1): all 8 images and the video were
-  made. `demo.mp4` is 1440x900, VIDEO_S s, VIDEO_KB KB. `demo.gif` is 900x563, 1.5 MB.
+  made. `demo.mp4` is 1440x900, 12.2 s, 383 KB. `demo.gif` is 900x563, 1.5 MB.
   The time of the video depends on the speed of the computer.
 
 To capture one view by hand:
